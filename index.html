@@ -1,0 +1,639 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0">
+
+<title>Mango AI Drive</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    background: #0f172a;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    margin: 0;
+    padding: 15px;
+}
+
+h1 {
+    font-size: 25px;
+    color: #4ade80;
+}
+
+button {
+    width: 100%;
+    padding: 15px;
+    margin: 6px 0;
+    border: none;
+    border-radius: 12px;
+    color: white;
+    background: #2563eb;
+    font-size: 17px;
+}
+
+.camera {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+    margin: 15px auto;
+}
+
+video {
+    width: 100%;
+    display: block;
+    border-radius: 12px;
+}
+
+canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.panel {
+    background: #1e293b;
+    border-radius: 12px;
+    padding: 15px;
+    margin: 10px 0;
+}
+
+.motors {
+    display: flex;
+    gap: 10px;
+}
+
+.motor {
+    flex: 1;
+    background: #1e293b;
+    padding: 15px;
+    border-radius: 12px;
+}
+
+.value {
+    font-size: 32px;
+    color: #4ade80;
+}
+
+.stop {
+    background: #dc2626;
+}
+
+.start {
+    background: #15803d;
+}
+
+input {
+    width: 90%;
+}
+</style>
+</head>
+
+<body>
+
+<h1>MANGO AI DRIVE</h1>
+
+<div class="panel" id="status">
+    尚未連接藍牙
+</div>
+
+<button onclick="connectBLE()">
+    1. 連接無人車藍牙
+</button>
+
+<button onclick="startCamera()">
+    2. 開啟後置鏡頭
+</button>
+
+<div class="camera">
+    <video id="video"
+           autoplay
+           muted
+           playsinline></video>
+    <canvas id="canvas"></canvas>
+</div>
+
+<div class="panel">
+    <h2 id="direction">STOP</h2>
+    食指角度：
+    <span id="angle">0</span>°
+</div>
+
+<div class="motors">
+    <div class="motor">
+        左輪 M2
+        <div class="value" id="left">0%</div>
+    </div>
+
+    <div class="motor">
+        右輪 M1
+        <div class="value" id="right">0%</div>
+    </div>
+</div>
+
+<div class="panel">
+    基礎動力：
+    <span id="speedValue">40</span>%
+
+    <input type="range"
+           id="speed"
+           min="20"
+           max="50"
+           value="40"
+           oninput="
+           document.getElementById('speedValue')
+           .textContent=this.value">
+</div>
+
+<button class="start" onclick="enableDrive()">
+    3. 啟用 AI 手勢控制
+</button>
+
+<button class="stop" onclick="emergencyStop()">
+    緊急停止
+</button>
+
+<div class="panel" id="command">
+    Command: STOP
+</div>
+
+<script>
+
+const SERVICE_UUID =
+    "0000ffa0-0000-1000-8000-00805f9b34fb";
+
+const WRITE_UUID =
+    "0000ffa1-0000-1000-8000-00805f9b34fb";
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+let device = null;
+let characteristic = null;
+let hands = null;
+let cameraRunning = false;
+let enabled = false;
+let writing = false;
+
+let leftSpeed = 0;
+let rightSpeed = 0;
+let lastHandTime = 0;
+
+const DEAD_ZONE = 8;
+const HAND_TIMEOUT = 250;
+
+function status(text) {
+    document.getElementById("status")
+        .textContent = text;
+}
+
+function showMotor(left, right) {
+    document.getElementById("left")
+        .textContent = left + "%";
+
+    document.getElementById("right")
+        .textContent = right + "%";
+}
+
+function stopMotor() {
+    leftSpeed = 0;
+    rightSpeed = 0;
+
+    showMotor(0, 0);
+
+    document.getElementById("direction")
+        .textContent = "STOP";
+
+    document.getElementById("angle")
+        .textContent = "0";
+}
+
+// ========================
+// Bluetooth
+// ========================
+
+async function connectBLE() {
+
+    emergencyStop();
+
+    try {
+
+        if (!navigator.bluetooth) {
+            throw new Error(
+                "瀏覽器不支援 Web Bluetooth"
+            );
+        }
+
+        device =
+            await navigator.bluetooth.requestDevice({
+                filters: [
+                    { name: "TK-0109" }
+                ],
+                optionalServices: [SERVICE_UUID]
+            });
+
+        device.addEventListener(
+            "gattserverdisconnected",
+            () => {
+                enabled = false;
+                characteristic = null;
+                stopMotor();
+                status("藍牙已斷線");
+            }
+        );
+
+        const server =
+            await device.gatt.connect();
+
+        const service =
+            await server.getPrimaryService(
+                SERVICE_UUID
+            );
+
+        characteristic =
+            await service.getCharacteristic(
+                WRITE_UUID
+            );
+
+        status("藍牙已連線：" + device.name);
+
+        await sendCommand("STOP\n");
+
+    } catch (error) {
+        status("藍牙錯誤：" + error.message);
+    }
+}
+
+async function sendCommand(command) {
+
+    if (!characteristic || writing) return;
+
+    writing = true;
+
+    try {
+
+        const data =
+            new TextEncoder().encode(command);
+
+        if (
+            typeof characteristic
+                .writeValueWithoutResponse
+                === "function"
+        ) {
+            await characteristic
+                .writeValueWithoutResponse(data);
+        } else {
+            await characteristic.writeValue(data);
+        }
+
+        document.getElementById("command")
+            .textContent = "Command: " + command;
+
+    } catch (error) {
+
+        enabled = false;
+        stopMotor();
+
+        status("傳輸錯誤：" + error.message);
+
+    } finally {
+        writing = false;
+    }
+}
+
+// ========================
+// Camera
+// ========================
+
+async function startCamera() {
+
+    if (cameraRunning) return;
+
+    try {
+
+        if (!navigator.mediaDevices) {
+            throw new Error(
+                "鏡頭需要 HTTPS 網頁及瀏覽器支援"
+            );
+        }
+
+        video.srcObject =
+            await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: {
+                        exact: "environment"
+                    },
+                    width: { ideal: 640 },
+                    height: { ideal: 480 }
+                },
+                audio: false
+            });
+
+        await video.play();
+
+        hands = new Hands({
+            locateFile: file =>
+                "https://cdn.jsdelivr.net/npm/" +
+                "@mediapipe/hands@0.4.1675469240/" +
+                file
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 0,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+        });
+
+        hands.onResults(onResults);
+
+        cameraRunning = true;
+
+        status("後置鏡頭已開啟");
+
+        cameraLoop();
+
+    } catch (error) {
+
+        emergencyStop();
+
+        if (video.srcObject) {
+            video.srcObject.getTracks()
+                .forEach(t => t.stop());
+        }
+
+        status("鏡頭錯誤：" + error.message);
+    }
+}
+
+async function cameraLoop() {
+
+    if (!cameraRunning) return;
+
+    try {
+
+        if (video.readyState >= 2) {
+            await hands.send({ image: video });
+        }
+
+        requestAnimationFrame(cameraLoop);
+
+    } catch (error) {
+
+        cameraRunning = false;
+        emergencyStop();
+
+        status("AI 錯誤：" + error.message);
+    }
+}
+
+// ========================
+// Hand tracking
+// ========================
+
+function point(p) {
+    return {
+        x: p.x * canvas.width,
+        y: p.y * canvas.height
+    };
+}
+
+function distance(a, b) {
+    return Math.hypot(
+        a.x - b.x,
+        a.y - b.y
+    );
+}
+
+function jointAngle(a, b, c) {
+
+    const ux = a.x - b.x;
+    const uy = a.y - b.y;
+
+    const vx = c.x - b.x;
+    const vy = c.y - b.y;
+
+    const length =
+        Math.hypot(ux, uy) *
+        Math.hypot(vx, vy);
+
+    if (!length) return 0;
+
+    const cosine = Math.max(
+        -1,
+        Math.min(
+            1,
+            (ux * vx + uy * vy) / length
+        )
+    );
+
+    return Math.acos(cosine) * 180 / Math.PI;
+}
+
+function onResults(results) {
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    ctx.clearRect(
+        0, 0, canvas.width, canvas.height
+    );
+
+    if (!results.multiHandLandmarks ||
+        results.multiHandLandmarks.length === 0) {
+
+        stopMotor();
+        return;
+    }
+
+    const lm = results.multiHandLandmarks[0];
+
+    const mcp = point(lm[5]);
+    const pip = point(lm[6]);
+    const dip = point(lm[7]);
+    const tip = point(lm[8]);
+
+    const straight =
+        jointAngle(mcp, pip, dip) > 155 &&
+        jointAngle(pip, dip, tip) > 150 &&
+        distance(mcp, tip) >
+            canvas.width * 0.035;
+
+    // Draw index finger skeleton
+
+    ctx.strokeStyle = straight
+        ? "#22c55e" : "#ef4444";
+
+    ctx.lineWidth = 5;
+
+    ctx.beginPath();
+    ctx.moveTo(mcp.x, mcp.y);
+    ctx.lineTo(pip.x, pip.y);
+    ctx.lineTo(dip.x, dip.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.stroke();
+
+    for (const p of [mcp, pip, dip, tip]) {
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "#4ade80";
+        ctx.fill();
+    }
+
+    if (!straight) {
+        stopMotor();
+        return;
+    }
+
+    const dx = tip.x - mcp.x;
+    const dy = mcp.y - tip.y;
+
+    let angle =
+        Math.atan2(dx, dy) * 180 / Math.PI;
+
+    // Finger pointing downward: stop
+
+    if (Math.abs(angle) > 100) {
+        stopMotor();
+        return;
+    }
+
+    angle = Math.max(
+        -90, Math.min(90, angle)
+    );
+
+    lastHandTime = performance.now();
+
+    if (!enabled) {
+        stopMotor();
+        return;
+    }
+
+    const base = Number(
+        document.getElementById("speed").value
+    );
+
+    const turn = Math.max(
+        0,
+        (Math.abs(angle) - DEAD_ZONE) /
+        (90 - DEAD_ZONE)
+    );
+
+    let left = base;
+    let right = base;
+
+    if (angle < -DEAD_ZONE) {
+
+        left = base * (1 - turn * 0.9);
+
+    } else if (angle > DEAD_ZONE) {
+
+        right = base * (1 - turn * 0.9);
+    }
+
+    leftSpeed = Math.round(left);
+    rightSpeed = Math.round(right);
+
+    document.getElementById("angle")
+        .textContent = Math.round(angle);
+
+    document.getElementById("direction")
+        .textContent =
+            Math.abs(angle) <= DEAD_ZONE
+            ? "直線前進"
+            : angle < 0
+            ? "左轉前進"
+            : "右轉前進";
+
+    showMotor(leftSpeed, rightSpeed);
+}
+
+// ========================
+// Safety
+// ========================
+
+function enableDrive() {
+
+    if (!characteristic ||
+        !device ||
+        !device.gatt.connected) {
+
+        status("請先連接藍牙");
+        return;
+    }
+
+    if (!cameraRunning) {
+        status("請先開啟鏡頭");
+        return;
+    }
+
+    if (document.hidden) return;
+
+    stopMotor();
+    lastHandTime = 0;
+    enabled = true;
+
+    status("AI 控制已啟用");
+}
+
+function emergencyStop() {
+
+    enabled = false;
+
+    stopMotor();
+
+    sendCommand("STOP\n");
+}
+
+setInterval(() => {
+
+    const handLost =
+        performance.now() - lastHandTime
+        > HAND_TIMEOUT;
+
+    if (!enabled ||
+        handLost ||
+        document.hidden) {
+
+        stopMotor();
+
+        sendCommand("STOP\n");
+
+    } else {
+
+        sendCommand(
+            leftSpeed + "," +
+            rightSpeed + "\n"
+        );
+    }
+
+}, 100);
+
+document.addEventListener(
+    "visibilitychange",
+    () => {
+        if (document.hidden) emergencyStop();
+    }
+);
+
+window.addEventListener(
+    "pagehide",
+    emergencyStop
+);
+
+</script>
+</body>
+</html>
