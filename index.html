@@ -2,55 +2,68 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport"
-      content="width=device-width, initial-scale=1.0">
 
-<title>Mango AI Drive</title>
+<meta charset="UTF-8">
+
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0">
+
+<title>MANGO AI DRIVE V3.0</title>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
 
 <style>
+
 * {
     box-sizing: border-box;
 }
 
 body {
+    margin: 0;
+    padding: 15px;
     background: #0f172a;
     color: white;
     font-family: Arial, sans-serif;
     text-align: center;
-    margin: 0;
-    padding: 15px;
 }
 
 h1 {
     font-size: 25px;
     color: #4ade80;
+    margin-bottom: 5px;
+}
+
+.version {
+    color: #94a3b8;
+    font-size: 13px;
+    margin-bottom: 15px;
 }
 
 button {
     width: 100%;
     padding: 15px;
-    margin: 6px 0;
+    margin: 5px 0;
     border: none;
     border-radius: 12px;
     color: white;
     background: #2563eb;
-    font-size: 17px;
+    font-size: 16px;
+    font-weight: bold;
 }
 
 .camera {
     position: relative;
     width: 100%;
     max-width: 640px;
-    margin: 15px auto;
+    margin: 12px auto;
+    background: black;
+    border-radius: 14px;
+    overflow: hidden;
 }
 
 video {
     width: 100%;
     display: block;
-    border-radius: 12px;
 }
 
 canvas {
@@ -65,7 +78,7 @@ canvas {
 .panel {
     background: #1e293b;
     border-radius: 12px;
-    padding: 15px;
+    padding: 14px;
     margin: 10px 0;
 }
 
@@ -77,32 +90,61 @@ canvas {
 .motor {
     flex: 1;
     background: #1e293b;
-    padding: 15px;
     border-radius: 12px;
+    padding: 15px;
 }
 
 .value {
     font-size: 32px;
+    font-weight: bold;
     color: #4ade80;
+}
+
+#mode {
+    font-size: 30px;
+    font-weight: bold;
+    color: #ef4444;
+}
+
+#direction {
+    margin: 10px 0;
+    font-size: 20px;
 }
 
 .stop {
     background: #dc2626;
+    padding: 20px;
 }
 
 .start {
     background: #15803d;
 }
 
+.guide {
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.9;
+}
+
 input {
     width: 90%;
 }
+
+.small {
+    font-size: 13px;
+    color: #94a3b8;
+}
+
 </style>
 </head>
 
 <body>
 
 <h1>MANGO AI DRIVE</h1>
+
+<div class="version">
+    V3.0 MULTI-FINGER CONTROL
+</div>
 
 <div class="panel" id="status">
     尚未連接藍牙
@@ -117,58 +159,112 @@ input {
 </button>
 
 <div class="camera">
+
     <video id="video"
-           autoplay
-           muted
-           playsinline></video>
+        autoplay muted playsinline>
+    </video>
+
     <canvas id="canvas"></canvas>
+
 </div>
 
 <div class="panel">
-    <h2 id="direction">STOP</h2>
-    食指角度：
+
+    <div id="mode">STOP</div>
+
+    <div id="direction">停止</div>
+
+    手勢：
+    <span id="gesture">未辨識</span>
+
+    <br>
+
+    手指角度：
     <span id="angle">0</span>°
+
 </div>
 
 <div class="motors">
+
     <div class="motor">
+
         左輪 M2
-        <div class="value" id="left">0%</div>
+
+        <div class="value" id="left">
+            0%
+        </div>
+
     </div>
 
     <div class="motor">
+
         右輪 M1
-        <div class="value" id="right">0%</div>
+
+        <div class="value" id="right">
+            0%
+        </div>
+
     </div>
+
 </div>
 
 <div class="panel">
-    基礎動力：
-    <span id="speedValue">40</span>%
+
+    前進動力：
+    <span id="speedValue">35</span>%
 
     <input type="range"
-           id="speed"
-           min="20"
-           max="50"
-           value="40"
-           oninput="
-           document.getElementById('speedValue')
-           .textContent=this.value">
+        id="speed"
+        min="20"
+        max="40"
+        value="35"
+        oninput="
+        document.getElementById('speedValue')
+        .textContent=this.value">
+
+    <div class="small">
+        倒退 30%｜加速 50%
+    </div>
+
 </div>
 
-<button class="start" onclick="enableDrive()">
+<button class="start"
+    onclick="enableDrive()">
+
     3. 啟用 AI 手勢控制
+
 </button>
 
-<button class="stop" onclick="emergencyStop()">
-    緊急停止
+<button class="stop"
+    onclick="emergencyStop()">
+
+    緊急停止 EMERGENCY STOP
+
 </button>
 
 <div class="panel" id="command">
     Command: STOP
 </div>
 
+<div class="panel guide">
+
+    <b>手勢操作說明</b><br>
+
+    ☝️ 單指：前進<br>
+    ✌️ 雙指：倒退<br>
+    三指：加速前進<br>
+    左右傾斜：比例式轉彎<br>
+    ✊ 握拳：停止<br>
+    ✋ 張掌：停止<br>
+    手離開鏡頭：停止
+
+</div>
+
 <script>
+
+// ==================================
+// Settings
+// ==================================
 
 const SERVICE_UUID =
     "0000ffa0-0000-1000-8000-00805f9b34fb";
@@ -176,81 +272,185 @@ const SERVICE_UUID =
 const WRITE_UUID =
     "0000ffa1-0000-1000-8000-00805f9b34fb";
 
-const video = document.getElementById("video");
-const canvas = document.getElementById("canvas");
-const ctx = canvas.getContext("2d");
+const REVERSE_SPEED = 30;
+const BOOST_SPEED = 50;
+
+const DEAD_ZONE = 8;
+const HAND_TIMEOUT = 250;
+const GESTURE_STABLE_MS = 200;
+const SWITCH_DELAY_MS = 300;
+
+const video =
+    document.getElementById("video");
+
+const canvas =
+    document.getElementById("canvas");
+
+const ctx =
+    canvas.getContext("2d");
 
 let device = null;
 let characteristic = null;
+
 let hands = null;
 let cameraRunning = false;
+let cameraStarting = false;
+let connecting = false;
+
 let enabled = false;
 let writing = false;
 
 let leftSpeed = 0;
 let rightSpeed = 0;
+
 let lastHandTime = 0;
 
-const DEAD_ZONE = 8;
-const HAND_TIMEOUT = 250;
+let candidateMode = "STOP";
+let candidateSince = 0;
+
+let activeMode = "STOP";
+
+let lastDirection = 0;
+let stoppedSince = performance.now();
+
+let smoothAngle = 0;
+let angleReady = false;
+
+// ==================================
+// Display
+// ==================================
 
 function status(text) {
+
     document.getElementById("status")
         .textContent = text;
+
 }
 
 function showMotor(left, right) {
-    document.getElementById("left")
-        .textContent = left + "%";
 
-    document.getElementById("right")
-        .textContent = right + "%";
+    const l = document.getElementById("left");
+    const r = document.getElementById("right");
+
+    l.textContent = left + "%";
+    r.textContent = right + "%";
+
+    l.style.color =
+        left < 0 ? "#60a5fa" : "#4ade80";
+
+    r.style.color =
+        right < 0 ? "#60a5fa" : "#4ade80";
+
+}
+
+function showMode(mode, direction) {
+
+    const element =
+        document.getElementById("mode");
+
+    element.textContent = mode;
+
+    const colors = {
+        STOP: "#ef4444",
+        WAIT: "#facc15",
+        FORWARD: "#4ade80",
+        REVERSE: "#60a5fa",
+        BOOST: "#fb923c"
+    };
+
+    element.style.color =
+        colors[mode] || "white";
+
+    document.getElementById("direction")
+        .textContent = direction;
+
 }
 
 function stopMotor() {
+
+    if (leftSpeed !== 0 || rightSpeed !== 0) {
+        stoppedSince = performance.now();
+    }
+
     leftSpeed = 0;
     rightSpeed = 0;
 
-    showMotor(0, 0);
+    activeMode = "STOP";
 
-    document.getElementById("direction")
-        .textContent = "STOP";
+    showMotor(0, 0);
+    showMode("STOP", "停止");
 
     document.getElementById("angle")
         .textContent = "0";
+
 }
 
-// ========================
+function resetGesture() {
+
+    candidateMode = "STOP";
+    candidateSince = 0;
+
+    angleReady = false;
+    lastHandTime = 0;
+
+    stopMotor();
+
+}
+
+// ==================================
 // Bluetooth
-// ========================
+// ==================================
 
 async function connectBLE() {
+
+    if (connecting) return;
+
+    connecting = true;
 
     emergencyStop();
 
     try {
 
         if (!navigator.bluetooth) {
+
             throw new Error(
                 "瀏覽器不支援 Web Bluetooth"
             );
+
         }
+
+        if (device && device.gatt.connected) {
+            device.gatt.disconnect();
+        }
+
+        characteristic = null;
 
         device =
             await navigator.bluetooth.requestDevice({
+
                 filters: [
                     { name: "TK-0109" }
                 ],
-                optionalServices: [SERVICE_UUID]
+
+                optionalServices: [
+                    SERVICE_UUID
+                ]
+
             });
 
         device.addEventListener(
             "gattserverdisconnected",
-            () => {
+            event => {
+
+                if (event.target !== device) return;
+
                 enabled = false;
                 characteristic = null;
-                stopMotor();
+
+                resetGesture();
+
                 status("藍牙已斷線");
+
             }
         );
 
@@ -267,13 +467,29 @@ async function connectBLE() {
                 WRITE_UUID
             );
 
-        status("藍牙已連線：" + device.name);
+        status(
+            "藍牙已連線：" + device.name
+        );
 
         await sendCommand("STOP\n");
 
     } catch (error) {
-        status("藍牙錯誤：" + error.message);
+
+        enabled = false;
+        characteristic = null;
+
+        resetGesture();
+
+        status(
+            "藍牙錯誤：" + error.message
+        );
+
+    } finally {
+
+        connecting = false;
+
     }
+
 }
 
 async function sendCommand(command) {
@@ -292,74 +508,115 @@ async function sendCommand(command) {
                 .writeValueWithoutResponse
                 === "function"
         ) {
+
             await characteristic
                 .writeValueWithoutResponse(data);
+
         } else {
-            await characteristic.writeValue(data);
+
+            await characteristic
+                .writeValue(data);
+
         }
 
         document.getElementById("command")
-            .textContent = "Command: " + command;
+            .textContent =
+                "Command: " + command.trim();
 
     } catch (error) {
 
         enabled = false;
-        stopMotor();
 
-        status("傳輸錯誤：" + error.message);
+        resetGesture();
+
+        status(
+            "傳輸錯誤：" + error.message
+        );
 
     } finally {
+
         writing = false;
+
     }
+
 }
 
-// ========================
+// ==================================
 // Camera
-// ========================
+// ==================================
 
 async function startCamera() {
 
-    if (cameraRunning) return;
+    if (cameraRunning || cameraStarting) return;
+
+    cameraStarting = true;
 
     try {
 
         if (!navigator.mediaDevices) {
+
             throw new Error(
-                "鏡頭需要 HTTPS 網頁及瀏覽器支援"
+                "需要 HTTPS 與鏡頭權限"
             );
+
         }
 
         video.srcObject =
             await navigator.mediaDevices.getUserMedia({
+
                 video: {
+
                     facingMode: {
                         exact: "environment"
                     },
+
                     width: { ideal: 640 },
                     height: { ideal: 480 }
+
                 },
+
                 audio: false
+
             });
 
         await video.play();
 
         hands = new Hands({
+
             locateFile: file =>
                 "https://cdn.jsdelivr.net/npm/" +
                 "@mediapipe/hands@0.4.1675469240/" +
                 file
+
         });
 
         hands.setOptions({
-            maxNumHands: 1,
+
+            maxNumHands: 2,
             modelComplexity: 0,
+
             minDetectionConfidence: 0.7,
             minTrackingConfidence: 0.7
+
         });
 
         hands.onResults(onResults);
 
         cameraRunning = true;
+
+        video.srcObject.getVideoTracks()
+            .forEach(track => {
+
+                track.addEventListener("ended", () => {
+
+                    cameraRunning = false;
+                    emergencyStop();
+
+                    status("鏡頭已停止");
+
+                });
+
+            });
 
         status("後置鏡頭已開啟");
 
@@ -369,13 +626,25 @@ async function startCamera() {
 
         emergencyStop();
 
+        cameraRunning = false;
+
         if (video.srcObject) {
+
             video.srcObject.getTracks()
                 .forEach(t => t.stop());
+
         }
 
-        status("鏡頭錯誤：" + error.message);
+        status(
+            "鏡頭錯誤：" + error.message
+        );
+
+    } finally {
+
+        cameraStarting = false;
+
     }
+
 }
 
 async function cameraLoop() {
@@ -385,7 +654,11 @@ async function cameraLoop() {
     try {
 
         if (video.readyState >= 2) {
-            await hands.send({ image: video });
+
+            await hands.send({
+                image: video
+            });
+
         }
 
         requestAnimationFrame(cameraLoop);
@@ -393,28 +666,46 @@ async function cameraLoop() {
     } catch (error) {
 
         cameraRunning = false;
+
         emergencyStop();
 
-        status("AI 錯誤：" + error.message);
+        if (video.srcObject) {
+
+            video.srcObject.getTracks()
+                .forEach(t => t.stop());
+
+        }
+
+        status(
+            "AI 錯誤：" + error.message
+        );
+
     }
+
 }
 
-// ========================
-// Hand tracking
-// ========================
+// ==================================
+// Hand geometry
+// ==================================
 
 function point(p) {
+
     return {
+
         x: p.x * canvas.width,
         y: p.y * canvas.height
+
     };
+
 }
 
 function distance(a, b) {
+
     return Math.hypot(
         a.x - b.x,
         a.y - b.y
     );
+
 }
 
 function jointAngle(a, b, c) {
@@ -439,8 +730,276 @@ function jointAngle(a, b, c) {
         )
     );
 
-    return Math.acos(cosine) * 180 / Math.PI;
+    return Math.acos(cosine)
+        * 180 / Math.PI;
+
 }
+
+// ==================================
+// Finger recognition
+// ==================================
+
+function fingerState(lm, ids) {
+
+    const a = point(lm[ids[0]]);
+    const b = point(lm[ids[1]]);
+    const c = point(lm[ids[2]]);
+    const d = point(lm[ids[3]]);
+
+    const palmSize = distance(
+        point(lm[0]),
+        point(lm[9])
+    );
+
+    const angle1 = jointAngle(a, b, c);
+    const angle2 = jointAngle(b, c, d);
+
+    const length = distance(a, d);
+
+    const chain =
+        distance(a, b) +
+        distance(b, c) +
+        distance(c, d);
+
+    const ratio =
+        chain > 0 ? length / chain : 0;
+
+    if (
+        angle1 > 150 &&
+        angle2 > 145 &&
+        ratio > 0.85 &&
+        length > palmSize * 0.45
+    ) {
+        return "OPEN";
+    }
+
+    if (
+        angle1 < 125 ||
+        angle2 < 120 ||
+        ratio < 0.65
+    ) {
+        return "CLOSED";
+    }
+
+    return "UNKNOWN";
+
+}
+
+function thumbOpen(lm) {
+
+    const wrist = point(lm[0]);
+    const cmc = point(lm[1]);
+    const mcp = point(lm[2]);
+    const ip = point(lm[3]);
+    const tip = point(lm[4]);
+
+    const indexBase = point(lm[5]);
+
+    const palmSize = distance(
+        wrist,
+        point(lm[9])
+    );
+
+    return (
+
+        jointAngle(cmc, mcp, ip) > 145 &&
+
+        jointAngle(mcp, ip, tip) > 145 &&
+
+        distance(tip, indexBase)
+            > palmSize * 0.65
+
+    );
+
+}
+
+function getGesture(lm) {
+
+    const index = fingerState(
+        lm, [5, 6, 7, 8]
+    );
+
+    const middle = fingerState(
+        lm, [9, 10, 11, 12]
+    );
+
+    const ring = fingerState(
+        lm, [13, 14, 15, 16]
+    );
+
+    const pinky = fingerState(
+        lm, [17, 18, 19, 20]
+    );
+
+    if (thumbOpen(lm)) {
+        return "STOP";
+    }
+
+    // Index only
+    if (
+
+        index === "OPEN" &&
+        middle === "CLOSED" &&
+        ring === "CLOSED" &&
+        pinky === "CLOSED"
+
+    ) {
+        return "FORWARD";
+    }
+
+    // Index + middle
+    if (
+
+        index === "OPEN" &&
+        middle === "OPEN" &&
+        ring === "CLOSED" &&
+        pinky === "CLOSED"
+
+    ) {
+        return "REVERSE";
+    }
+
+    // Index + middle + ring
+    if (
+
+        index === "OPEN" &&
+        middle === "OPEN" &&
+        ring === "OPEN" &&
+        pinky === "CLOSED"
+
+    ) {
+        return "BOOST";
+    }
+
+    return "STOP";
+
+}
+
+// ==================================
+// Angle calculation
+// ==================================
+
+function getFingerAngle(lm, mode) {
+
+    let fingers = [[5, 8]];
+
+    if (mode === "REVERSE") {
+
+        fingers = [
+            [5, 8],
+            [9, 12]
+        ];
+
+    }
+
+    if (mode === "BOOST") {
+
+        fingers = [
+            [5, 8],
+            [9, 12],
+            [13, 16]
+        ];
+
+    }
+
+    let dx = 0;
+    let dy = 0;
+
+    for (const ids of fingers) {
+
+        const base = point(lm[ids[0]]);
+        const tip = point(lm[ids[1]]);
+
+        const x = tip.x - base.x;
+        const y = base.y - tip.y;
+
+        const length = Math.hypot(x, y);
+
+        if (length > 0) {
+
+            dx += x / length;
+            dy += y / length;
+
+        }
+
+    }
+
+    return Math.atan2(dx, dy)
+        * 180 / Math.PI;
+
+}
+
+// ==================================
+// Hand skeleton
+// ==================================
+
+const CONNECTIONS = [
+
+    [0,1],[1,2],[2,3],[3,4],
+
+    [0,5],[5,6],[6,7],[7,8],
+
+    [5,9],[9,10],[10,11],[11,12],
+
+    [9,13],[13,14],[14,15],[15,16],
+
+    [13,17],[17,18],[18,19],[19,20],
+
+    [0,17]
+
+];
+
+function drawHand(lm, mode) {
+
+    const colors = {
+
+        FORWARD: "#22c55e",
+        REVERSE: "#3b82f6",
+        BOOST: "#f97316",
+        STOP: "#ef4444"
+
+    };
+
+    ctx.strokeStyle =
+        colors[mode] || "#ef4444";
+
+    ctx.fillStyle =
+        colors[mode] || "#ef4444";
+
+    ctx.lineWidth = 4;
+
+    for (const connection of CONNECTIONS) {
+
+        const a = point(lm[connection[0]]);
+        const b = point(lm[connection[1]]);
+
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+
+    }
+
+    for (const landmark of lm) {
+
+        const p = point(landmark);
+
+        ctx.beginPath();
+
+        ctx.arc(
+            p.x, p.y, 4,
+            0, Math.PI * 2
+        );
+
+        ctx.fill();
+
+    }
+
+}
+
+// ==================================
+// AI results
+// ==================================
 
 function onResults(results) {
 
@@ -448,88 +1007,158 @@ function onResults(results) {
     canvas.height = video.videoHeight;
 
     ctx.clearRect(
-        0, 0, canvas.width, canvas.height
+        0, 0,
+        canvas.width,
+        canvas.height
     );
 
-    if (!results.multiHandLandmarks ||
-        results.multiHandLandmarks.length === 0) {
+    const landmarks =
+        results.multiHandLandmarks;
 
-        stopMotor();
+    // No hand or multiple hands: stop
+    if (!landmarks || landmarks.length !== 1) {
+
+        resetGesture();
+
+        document.getElementById("gesture")
+            .textContent = "請只顯示一隻手";
+
         return;
+
     }
 
-    const lm = results.multiHandLandmarks[0];
+    const lm = landmarks[0];
 
-    const mcp = point(lm[5]);
-    const pip = point(lm[6]);
-    const dip = point(lm[7]);
-    const tip = point(lm[8]);
+    const mode = getGesture(lm);
 
-    const straight =
-        jointAngle(mcp, pip, dip) > 155 &&
-        jointAngle(pip, dip, tip) > 150 &&
-        distance(mcp, tip) >
-            canvas.width * 0.035;
+    drawHand(lm, mode);
 
-    // Draw index finger skeleton
+    const names = {
 
-    ctx.strokeStyle = straight
-        ? "#22c55e" : "#ef4444";
+        FORWARD: "單指",
+        REVERSE: "雙指",
+        BOOST: "三指",
+        STOP: "停止或不明手勢"
 
-    ctx.lineWidth = 5;
+    };
 
-    ctx.beginPath();
-    ctx.moveTo(mcp.x, mcp.y);
-    ctx.lineTo(pip.x, pip.y);
-    ctx.lineTo(dip.x, dip.y);
-    ctx.lineTo(tip.x, tip.y);
-    ctx.stroke();
+    document.getElementById("gesture")
+        .textContent = names[mode];
 
-    for (const p of [mcp, pip, dip, tip]) {
+    if (mode === "STOP" || !enabled) {
 
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
-        ctx.fillStyle = "#4ade80";
-        ctx.fill();
-    }
+        resetGesture();
 
-    if (!straight) {
-        stopMotor();
         return;
+
     }
 
-    const dx = tip.x - mcp.x;
-    const dy = mcp.y - tip.y;
+    let angle = getFingerAngle(lm, mode);
 
-    let angle =
-        Math.atan2(dx, dy) * 180 / Math.PI;
-
-    // Finger pointing downward: stop
-
+    // Downward pointing is not allowed
     if (Math.abs(angle) > 100) {
-        stopMotor();
+
+        resetGesture();
+
         return;
+
     }
 
     angle = Math.max(
-        -90, Math.min(90, angle)
+        -90,
+        Math.min(90, angle)
     );
 
-    lastHandTime = performance.now();
+    const now = performance.now();
 
-    if (!enabled) {
+    lastHandTime = now;
+
+    // New gesture: stop and confirm
+    if (mode !== candidateMode) {
+
         stopMotor();
+
+        candidateMode = mode;
+        candidateSince = now;
+
+        angleReady = false;
+
+        showMode("WAIT", "確認手勢中");
+
         return;
+
     }
 
-    const base = Number(
+    if (
+        now - candidateSince
+        < GESTURE_STABLE_MS
+    ) {
+
+        stopMotor();
+
+        showMode("WAIT", "確認手勢中");
+
+        return;
+
+    }
+
+    const newDirection =
+        mode === "REVERSE" ? -1 : 1;
+
+    // Forward/reverse safety delay
+    if (
+
+        lastDirection !== 0 &&
+
+        newDirection !== lastDirection &&
+
+        now - stoppedSince < SWITCH_DELAY_MS
+
+    ) {
+
+        stopMotor();
+
+        showMode("WAIT", "正反轉安全等待");
+
+        return;
+
+    }
+
+    // Smooth angle changes
+    if (!angleReady) {
+
+        smoothAngle = angle;
+        angleReady = true;
+
+    } else {
+
+        smoothAngle =
+            smoothAngle * 0.65 +
+            angle * 0.35;
+
+    }
+
+    angle = smoothAngle;
+
+    let base = Number(
         document.getElementById("speed").value
     );
 
+    if (mode === "REVERSE") {
+        base = REVERSE_SPEED;
+    }
+
+    if (mode === "BOOST") {
+        base = BOOST_SPEED;
+    }
+
     const turn = Math.max(
+
         0,
+
         (Math.abs(angle) - DEAD_ZONE) /
         (90 - DEAD_ZONE)
+
     );
 
     let left = base;
@@ -542,91 +1171,172 @@ function onResults(results) {
     } else if (angle > DEAD_ZONE) {
 
         right = base * (1 - turn * 0.9);
+
     }
 
-    leftSpeed = Math.round(left);
-    rightSpeed = Math.round(right);
+    leftSpeed =
+        Math.round(left) * newDirection;
+
+    rightSpeed =
+        Math.round(right) * newDirection;
+
+    activeMode = mode;
+    lastDirection = newDirection;
+
+    let direction = "";
+
+    if (Math.abs(angle) <= DEAD_ZONE) {
+
+        direction = "直線";
+
+    } else if (angle < 0) {
+
+        direction = "向左";
+
+    } else {
+
+        direction = "向右";
+
+    }
+
+    if (mode === "REVERSE") {
+
+        direction += "倒退";
+
+    } else if (mode === "BOOST") {
+
+        direction += "加速前進";
+
+    } else {
+
+        direction += "前進";
+
+    }
+
+    showMode(mode, direction);
+
+    showMotor(leftSpeed, rightSpeed);
 
     document.getElementById("angle")
         .textContent = Math.round(angle);
 
-    document.getElementById("direction")
-        .textContent =
-            Math.abs(angle) <= DEAD_ZONE
-            ? "直線前進"
-            : angle < 0
-            ? "左轉前進"
-            : "右轉前進";
-
-    showMotor(leftSpeed, rightSpeed);
 }
 
-// ========================
+// ==================================
 // Safety
-// ========================
+// ==================================
 
 function enableDrive() {
 
-    if (!characteristic ||
+    if (
+
+        !characteristic ||
+
         !device ||
-        !device.gatt.connected) {
+
+        !device.gatt.connected
+
+    ) {
 
         status("請先連接藍牙");
+
         return;
+
     }
 
     if (!cameraRunning) {
+
         status("請先開啟鏡頭");
+
         return;
+
     }
 
     if (document.hidden) return;
 
-    stopMotor();
-    lastHandTime = 0;
+    resetGesture();
+
     enabled = true;
 
-    status("AI 控制已啟用");
+    status("V3.0 AI 控制已啟用");
+
 }
 
 function emergencyStop() {
 
     enabled = false;
 
-    stopMotor();
+    resetGesture();
 
     sendCommand("STOP\n");
+
+    status("AI 控制已停止");
+
 }
+
+// ==================================
+// BLE command loop
+// ==================================
 
 setInterval(() => {
 
     const handLost =
+
         performance.now() - lastHandTime
         > HAND_TIMEOUT;
 
-    if (!enabled ||
-        handLost ||
-        document.hidden) {
+    if (
 
-        stopMotor();
+        !enabled ||
+
+        handLost ||
+
+        document.hidden ||
+
+        !cameraRunning
+
+    ) {
+
+        resetGesture();
+
+        sendCommand("STOP\n");
+
+        return;
+
+    }
+
+    if (activeMode === "STOP") {
 
         sendCommand("STOP\n");
 
     } else {
 
         sendCommand(
+
             leftSpeed + "," +
+
             rightSpeed + "\n"
+
         );
+
     }
 
 }, 100);
 
 document.addEventListener(
+
     "visibilitychange",
+
     () => {
-        if (document.hidden) emergencyStop();
+
+        if (document.hidden) {
+
+            emergencyStop();
+
+        }
+
     }
+
 );
 
 window.addEventListener(
@@ -635,5 +1345,6 @@ window.addEventListener(
 );
 
 </script>
+
 </body>
 </html>
